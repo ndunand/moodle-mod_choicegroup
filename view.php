@@ -171,10 +171,12 @@ if (data_submitted() && is_enrolled($context, null, 'mod/choicegroup:choose') &&
                 }
             }
         }
-    } else { // Multipleenrollmentspossible != 1.
+    } else {
+        // Multipleenrollmentspossible != 1.
         $timenow = time();
         if (has_capability('mod/choicegroup:deleteresponses', $context)) {
-            if ($action == 'delete') { // Some responses need to be deleted.
+            if ($action == 'delete') {
+                // Some responses need to be deleted.
                 // The form posts user ids: map them to their memberships in this activity's groups only.
                 $grpsmemberids = [];
                 $userids = array_filter($userids);

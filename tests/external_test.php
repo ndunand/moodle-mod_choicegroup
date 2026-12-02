@@ -25,6 +25,7 @@ require_once($CFG->dirroot . '/mod/choicegroup/lib.php');
 require_once($CFG->dirroot . '/mod/choicegroup/classes/external.php');
 require_once($CFG->dirroot . '/group/lib.php');
 
+#[CoversClass(\mod_choicegroup_external::class)]
 /**
  * Unit tests for the mod_choicegroup web services.
  *
@@ -34,7 +35,6 @@ require_once($CFG->dirroot . '/group/lib.php');
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers \mod_choicegroup_external
  */
-#[CoversClass(\mod_choicegroup_external::class)]
 final class external_test extends \advanced_testcase {
     /**
      * Reset the database and the plugin request cache before each test.

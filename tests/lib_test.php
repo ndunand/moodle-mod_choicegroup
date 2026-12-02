@@ -25,6 +25,12 @@ global $CFG;
 require_once($CFG->dirroot . '/mod/choicegroup/lib.php');
 require_once($CFG->dirroot . '/group/lib.php');
 
+#[CoversFunction('choicegroup_user_submit_response')]
+#[CoversFunction('choicegroup_delete_responses')]
+#[CoversFunction('choicegroup_get_option_groupids')]
+#[CoversFunction('choicegroup_get_user_answer')]
+#[CoversFunction('choicegroup_get_groups')]
+#[CoversFunction('choicegroup_require_choice_editable')]
 /**
  * Unit tests for mod_choicegroup lib.php.
  *
@@ -39,12 +45,6 @@ require_once($CFG->dirroot . '/group/lib.php');
  * @covers ::choicegroup_get_groups
  * @covers ::choicegroup_require_choice_editable
  */
-#[CoversFunction('choicegroup_user_submit_response')]
-#[CoversFunction('choicegroup_delete_responses')]
-#[CoversFunction('choicegroup_get_option_groupids')]
-#[CoversFunction('choicegroup_get_user_answer')]
-#[CoversFunction('choicegroup_get_groups')]
-#[CoversFunction('choicegroup_require_choice_editable')]
 final class lib_test extends \advanced_testcase {
     /**
      * Reset the database and the plugin request cache before each test.

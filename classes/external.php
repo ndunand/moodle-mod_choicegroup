@@ -321,7 +321,8 @@ class mod_choicegroup_external extends external_api {
                         }
                     }
                 }
-            } else { // When !multipleenrollmentspossible.
+            } else {
+                // When !multipleenrollmentspossible.
                 if (count($responses) == 1) {
                     $responses = reset($responses);
                     choicegroup_user_submit_response($responses, $choicegroup, $USER->id, $course, $cm);
