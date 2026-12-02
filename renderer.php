@@ -273,7 +273,8 @@ class mod_choicegroup_renderer extends plugin_renderer_base {
                 $url = new moodle_url('view.php', ['id' => $coursemoduleid, 'action' => 'delchoicegroup', 'sesskey' => sesskey()]);
                 $html .= ' ' . html_writer::link($url, get_string('removemychoicegroup', 'choicegroup'));
             }
-        } else if (!isloggedin() || isguestuser()) { // Only display message if user is not logged in or is a guest user.
+        } else if (!isloggedin() || isguestuser()) {
+            // Only display message if user is not logged in or is a guest user.
             $html .= ' ' . html_writer::tag('p', get_string('havetologin', 'choicegroup'));
         }
 
@@ -289,15 +290,18 @@ class mod_choicegroup_renderer extends plugin_renderer_base {
      * @return string
      */
     public function display_result($choicegroups, $forcepublish = false) {
-        if (empty($forcepublish)) { // Allow the publish setting to be overridden.
+        if (empty($forcepublish)) {
+            // Allow the publish setting to be overridden.
             $forcepublish = $choicegroups->publish;
         }
 
         $displaylayout = ($choicegroups) ? ($choicegroups->display) : (CHOICEGROUP_DISPLAY_HORIZONTAL);
 
-        if ($forcepublish) {  // CHOICEGROUP_PUBLISH_NAMES.
+        if ($forcepublish) {
+            // CHOICEGROUP_PUBLISH_NAMES.
             return $this->display_publish_name_vertical($choicegroups);
-        } else { // CHOICEGROUP_PUBLISH_ANONYMOUS'.
+        } else {
+            // CHOICEGROUP_PUBLISH_ANONYMOUS'.
             if ($displaylayout == CHOICEGROUP_DISPLAY_HORIZONTAL_LAYOUT) {
                 return $this->display_publish_anonymous_horizontal($choicegroups);
             }

@@ -121,6 +121,11 @@ $completion->set_module_viewed($cm);
 // Submit any new data if there is any.
 if (data_submitted() && is_enrolled($context, null, 'mod/choicegroup:choose') && confirm_sesskey()) {
     if ($choicegroup->multipleenrollmentspossible == 1) {
+        // Unchecked groups are removed below without going through choicegroup_user_submit_response():
+        // enforce the opening dates and the "allow update" setting for the whole submission first.
+        $viewurl = new moodle_url('/mod/choicegroup/view.php', ['id' => $cm->id]);
+        choicegroup_require_choice_editable($choicegroup, $USER->id, $viewurl);
+
         $numberofgroups = optional_param('number_of_groups', '', PARAM_INT);
         $enrollmentscount = 0;
 
@@ -147,13 +152,15 @@ if (data_submitted() && is_enrolled($context, null, 'mod/choicegroup:choose') &&
             }
         }
 
+        $choicegroupids = choicegroup_get_option_groupids($choicegroup->id);
         for ($i = 0; $i < $numberofgroups; $i++) {
             $answervalue = optional_param('answer_' . $i, '', PARAM_INT);
             if ($answervalue != '') {
                 choicegroup_user_submit_response($answervalue, $choicegroup, $USER->id, $course, $cm);
             } else {
                 $answervaluegroupid = optional_param('answer_' . $i . '_groupid', '', PARAM_INT);
-                if (groups_is_member($answervaluegroupid, $USER->id)) {
+                // Only groups offered by this activity can be left from here.
+                if (in_array((int)$answervaluegroupid, $choicegroupids, true) && groups_is_member($answervaluegroupid, $USER->id)) {
                     $answervaluegroup = $DB->get_record('groups', ['id' => $answervaluegroupid], 'id,name', MUST_EXIST);
                     groups_remove_member($answervaluegroupid, $USER->id);
                     $event = \mod_choicegroup\event\choice_removed::create($eventparams);
@@ -164,14 +171,35 @@ if (data_submitted() && is_enrolled($context, null, 'mod/choicegroup:choose') &&
                 }
             }
         }
-    } else { // Multipleenrollmentspossible != 1.
+    } else {
+        // Multipleenrollmentspossible != 1.
         $timenow = time();
         if (has_capability('mod/choicegroup:deleteresponses', $context)) {
-            if ($action == 'delete') { // Some responses need to be deleted.
-                choicegroup_delete_responses($userids, $choicegroup, $cm, $course); // Delete responses.
+            if ($action == 'delete') {
+                // Some responses need to be deleted.
+                // The form posts user ids: map them to their memberships in this activity's groups only.
+                $grpsmemberids = [];
+                $userids = array_filter($userids);
+                $choicegroupids = choicegroup_get_option_groupids($choicegroup->id);
+                if (!empty($userids) && !empty($choicegroupids)) {
+                    [$usersql, $userparams] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'uid');
+                    [$grpsql, $grpparams] = $DB->get_in_or_equal($choicegroupids, SQL_PARAMS_NAMED, 'grpid');
+                    $grpsmemberids = $DB->get_fieldset_select(
+                        'groups_members',
+                        'id',
+                        "userid $usersql AND groupid $grpsql",
+                        $userparams + $grpparams
+                    );
+                }
+                choicegroup_delete_responses($grpsmemberids, $choicegroup, $cm, $course); // Delete responses.
                 redirect("view.php?id=$cm->id");
             }
         }
+
+        // The form hides the choice once made when updates are not allowed: enforce it server-side too
+        // (choicegroup_user_submit_response() only checks the dates).
+        $viewurl = new moodle_url('/mod/choicegroup/view.php', ['id' => $cm->id]);
+        choicegroup_require_choice_editable($choicegroup, $USER->id, $viewurl);
 
         $answer = optional_param('answer', '', PARAM_INT);
 

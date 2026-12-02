@@ -26,14 +26,52 @@ class mod_choicegroup_generator extends testing_module_generator {
     /**
      * Create a new instance of the Group choice activity.
      *
+     * Besides the usual fields, the record accepts 'groups': the groups offered by the activity,
+     * as an array or a comma-separated string. Each entry is a group id or a group idnumber
+     * (looked up in the activity course), optionally followed by ":<limit>" for the group limit,
+     * e.g. "C1G1:2,C1G2".
+     *
      * @param array|stdClass|null $record
      * @param array|null $options
      * @return stdClass
      */
     public function create_instance($record = null, ?array $options = null) {
+        global $DB;
+
         $record = (object)(array)$record;
 
-        $record->serializedselectedgroups = implode(';', []);
+        $groupids = [];
+        if (!empty($record->groups)) {
+            $entries = is_array($record->groups) ? $record->groups : explode(',', $record->groups);
+            foreach ($entries as $entry) {
+                $parts = explode(':', trim((string)$entry), 2);
+                $reference = trim($parts[0]);
+                if ($reference === '') {
+                    continue;
+                }
+
+                if (ctype_digit($reference)) {
+                    $groupid = (int)$reference;
+                } else {
+                    $groupid = (int)$DB->get_field(
+                        'groups',
+                        'id',
+                        ['courseid' => $record->course, 'idnumber' => $reference],
+                        MUST_EXIST
+                    );
+                }
+
+                $groupids[] = $groupid;
+                if (isset($parts[1]) && trim($parts[1]) !== '') {
+                    $record->{'group_' . $groupid . '_limit'} = (int)trim($parts[1]);
+                }
+            }
+        }
+        unset($record->groups);
+
+        if (!isset($record->serializedselectedgroups)) {
+            $record->serializedselectedgroups = implode(';', $groupids);
+        }
 
         return parent::create_instance($record, $options);
     }

@@ -23,10 +23,16 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use core_external\external_api;
+use core_external\external_function_parameters;
+use core_external\external_multiple_structure;
+use core_external\external_single_structure;
+use core_external\external_value;
+use core_external\external_warnings;
+
 defined('MOODLE_INTERNAL') || die;
 
 require_once($CFG->libdir . '/completionlib.php');
-require_once($CFG->libdir . '/externallib.php');
 require_once($CFG->dirroot . '/mod/choicegroup/lib.php');
 
 /**
@@ -278,7 +284,7 @@ class mod_choicegroup_external extends external_api {
         if (!empty($choicegroup->timeopen) && ($choicegroup->timeopen > $timenow)) {
             throw new moodle_exception('notopenyet', 'choicegroup', '', userdate($choicegroup->timeopen));
         } else if (!empty($choicegroup->timeclose) && ($timenow > $choicegroup->timeclose)) {
-            throw new moodle_exception('expired', 'choicegroup', '', userdate($choice->timeclose));
+            throw new moodle_exception('expired', 'choicegroup', '', userdate($choicegroup->timeclose));
         }
 
         $responses = self::parse_data_to_responses(
@@ -315,7 +321,8 @@ class mod_choicegroup_external extends external_api {
                         }
                     }
                 }
-            } else { // When !multipleenrollmentspossible.
+            } else {
+                // When !multipleenrollmentspossible.
                 if (count($responses) == 1) {
                     $responses = reset($responses);
                     choicegroup_user_submit_response($responses, $choicegroup, $USER->id, $course, $cm);
@@ -400,7 +407,7 @@ class mod_choicegroup_external extends external_api {
             'choicegroupid' => $choicegroupid,
         ];
 
-        $params = self::validate_parameters(self::submit_choicegroup_response_parameters(), $params);
+        $params = self::validate_parameters(self::delete_choicegroup_responses_parameters(), $params);
 
         if (!$choicegroup = choicegroup_get_choicegroup($choicegroupid)) {
             throw new moodle_exception('invalidcoursemodule', 'error');
@@ -415,7 +422,7 @@ class mod_choicegroup_external extends external_api {
         if (!empty($choicegroup->timeopen) && ($choicegroup->timeopen > $timenow)) {
             throw new moodle_exception('notopenyet', 'choicegroup', '', userdate($choicegroup->timeopen));
         } else if (!empty($choicegroup->timeclose) && ($timenow > $choicegroup->timeclose)) {
-            throw new moodle_exception('expired', 'choicegroup', '', userdate($choice->timeclose));
+            throw new moodle_exception('expired', 'choicegroup', '', userdate($choicegroup->timeclose));
         }
 
         $answergiven = choicegroup_get_user_answer($choicegroup, $USER, true);

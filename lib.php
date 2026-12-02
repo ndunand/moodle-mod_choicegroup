@@ -92,7 +92,8 @@ require_once($CFG->dirroot . '/group/lib.php');
  * @return object|null
  */
 function choicegroup_user_outline($course, $user, $mod, $choicegroup) {
-    if ($groupmembership = choicegroup_get_user_answer($choicegroup, $user)) { // If user has answered.
+    if ($groupmembership = choicegroup_get_user_answer($choicegroup, $user)) {
+        // If user has answered.
         $result = new stdClass();
         $result->info = "'" . format_string($groupmembership->name) . "'";
         $result->time = $groupmembership->timeuseradded;
@@ -116,27 +117,28 @@ function choicegroup_user_outline($course, $user, $mod, $choicegroup) {
 function choicegroup_get_user_answer($choicegroup, $user, $returnarray = false, $refresh = false) {
     global $DB, $choicegroupgroups;
 
-    static $useranswers = [];
-
     if (is_numeric($user)) {
         $userid = $user;
     } else {
         $userid = $user->id;
     }
 
-    if (!$refresh && isset($useranswers[$userid])) {
+    $choicegroupid = is_numeric($choicegroup) ? $choicegroup : $choicegroup->id;
+    $cachekey = $choicegroupid . ':' . $userid;
+    $cache = &choicegroup_request_cache();
+
+    // Always expose the groups of this very instance (the global is also read by the renderer and the web services).
+    $choicegroupgroups = choicegroup_get_groups($choicegroup);
+
+    if (!$refresh && isset($cache['answers'][$cachekey])) {
         if ($returnarray === true) {
-            return $useranswers[$userid];
+            return $cache['answers'][$cachekey];
         } else {
-            return $useranswers[$userid][0];
+            return $cache['answers'][$cachekey][0];
         }
-    } else {
-        $useranswers = [];
     }
 
-    if (!is_array($choicegroupgroups) || !count($choicegroupgroups)) {
-            $choicegroupgroups = choicegroup_get_groups($choicegroup);
-    }
+    unset($cache['answers'][$cachekey]);
 
     $groupids = [];
     foreach ($choicegroupgroups as $group) {
@@ -158,7 +160,7 @@ function choicegroup_get_user_answer($choicegroup, $user, $returnarray = false, 
         }
 
         if (count($groups) > 0) {
-            $useranswers[$userid] = $groups;
+            $cache['answers'][$cachekey] = $groups;
             if ($returnarray === true) {
                 return $groups;
             } else {
@@ -180,7 +182,8 @@ function choicegroup_get_user_answer($choicegroup, $user, $returnarray = false, 
  * @return string|void
  */
 function choicegroup_user_complete($course, $user, $mod, $choicegroup) {
-    if ($groupmembership = choicegroup_get_user_answer($choicegroup, $user)) { // If user has answered.
+    if ($groupmembership = choicegroup_get_user_answer($choicegroup, $user)) {
+        // If user has answered.
         $result = new stdClass();
         $result->info = "'" . format_string($groupmembership->name) . "'";
         $result->time = $groupmembership->timeuseradded;
@@ -350,7 +353,8 @@ function choicegroup_prepare_options($choicegroup, $user, $coursemodule, $allres
     }
 
     foreach ($choicegroup->option as $optionid => $text) {
-        if (isset($text)) { // Make sure there are no dud entries in the db with blank text values.
+        if (isset($text)) {
+            // Make sure there are no dud entries in the db with blank text values.
             $option = new stdClass();
             $option->attributes = new stdClass();
             $option->attributes->value = $optionid;
@@ -424,6 +428,32 @@ function check_date_restrictions($choicegroup) {
 }
 
 /**
+ * Throws if the user is not allowed to change their choice right now.
+ *
+ * Same rules as the form display in view.php: the activity must be open
+ * and an existing choice can only be changed when updates are allowed.
+ *
+ * @param object $choicegroup
+ * @param int $userid
+ * @param string|moodle_url $link Link for the error page.
+ * @throws \moodle_exception
+ */
+function choicegroup_require_choice_editable($choicegroup, $userid, $link = '') {
+    $timenow = time();
+    if (!empty($choicegroup->timeopen) && $choicegroup->timeopen > $timenow) {
+        throw new moodle_exception('notopenyet', 'choicegroup', $link, userdate($choicegroup->timeopen));
+    }
+
+    if (!empty($choicegroup->timeclose) && $timenow > $choicegroup->timeclose) {
+        throw new moodle_exception('expired', 'choicegroup', $link, userdate($choicegroup->timeclose));
+    }
+
+    if (empty($choicegroup->allowupdate) && choicegroup_get_user_answer($choicegroup, $userid, false, true) !== false) {
+        throw new moodle_exception('updatenotallowed', 'choicegroup', $link);
+    }
+}
+
+/**
  * Process user submitted answers for a choicegroup,
  * and either updating them or saving new answers.
  *
@@ -446,7 +476,13 @@ function choicegroup_user_submit_response($formanswer, $choicegroup, $userid, $c
 
     check_restrictions($choicegroup, $userid);
 
-    $selectedoption = $DB->get_record('choicegroup_options', ['id' => $formanswer]);
+    // The option must belong to this choicegroup instance (prevents joining groups of another activity).
+    $selectedoption = $DB->get_record(
+        'choicegroup_options',
+        ['id' => $formanswer, 'choicegroupid' => $choicegroup->id],
+        '*',
+        MUST_EXIST
+    );
 
     $current = choicegroup_get_user_answer($choicegroup, $userid);
     if ($current) {
@@ -462,7 +498,7 @@ function choicegroup_user_submit_response($formanswer, $choicegroup, $userid, $c
         $groupmember = $DB->get_record('groups_members', ['groupid' => $selectedoption->groupid, 'userid' => $userid]);
         $selectcount = 'groupid=' . $selectedoption->groupid . ' and id<=' . $groupmember->id;
         $countanswers = $DB->count_records_select('groups_members', $selectcount);
-        $maxans = $choicegroup->maxanswers[$formanswer];
+        $maxans = $selectedoption->maxanswers;
         if ($countanswers > $maxans) {
             groups_remove_member($selectedoption->groupid, $userid);
             $groupmemberadded = false;
@@ -497,8 +533,8 @@ function choicegroup_user_submit_response($formanswer, $choicegroup, $userid, $c
             $event->trigger();
         }
     } else {
-        if (!$current || !($current->id == $selectedoption->groupid)) { // Check to see if current choicegroup already selected -
-            // if not display error.
+        if (!$current || !($current->id == $selectedoption->groupid)) {
+            // Check to see if current choicegroup already selected - if not display error.
             throw new moodle_exception('choicegroupfull', 'choicegroup', $CFG->wwwroot . '/mod/choicegroup/view.php?id=' . $cm->id);
         }
     }
@@ -766,10 +802,24 @@ function choicegroup_delete_responses($grpsmemberids, $choicegroup, $cm, $course
         return false;
     }
 
-    foreach ($grpsmemberids as $num => $grpsmemberid) {
-        if (empty($grpsmemberid)) {
-            unset($grpsmemberids[$num]);
-        }
+    $grpsmemberids = array_values(array_unique(array_filter(array_map('intval', $grpsmemberids))));
+    if (empty($grpsmemberids)) {
+        return false;
+    }
+
+    // Only memberships of groups offered by this choicegroup instance may be deleted.
+    $groupids = choicegroup_get_option_groupids($choicegroup->id);
+    if (empty($groupids)) {
+        throw new moodle_exception('invalidrecord', 'error', '', 'groups_members');
+    }
+
+    [$idsql, $idparams] = $DB->get_in_or_equal($grpsmemberids, SQL_PARAMS_NAMED, 'gmid');
+    [$grpsql, $grpparams] = $DB->get_in_or_equal($groupids, SQL_PARAMS_NAMED, 'grpid');
+    $groupsmembers = $DB->get_records_select('groups_members', "id $idsql AND groupid $grpsql", $idparams + $grpparams);
+
+    // Reject the whole request (before deleting anything) if any id is unknown or foreign to this activity.
+    if (count($groupsmembers) !== count($grpsmemberids)) {
+        throw new moodle_exception('invalidrecord', 'error', '', 'groups_members');
     }
 
     $context = context_module::instance($cm->id);
@@ -779,8 +829,7 @@ function choicegroup_delete_responses($grpsmemberids, $choicegroup, $cm, $course
         'objectid' => $choicegroup->id,
     ];
 
-    foreach ($grpsmemberids as $grpsmemberid) {
-        $groupsmember = $DB->get_record('groups_members', ['id' => $grpsmemberid], '*', MUST_EXIST);
+    foreach ($groupsmembers as $groupsmember) {
         $userid = $groupsmember->userid;
         $groupid = $groupsmember->groupid;
         $currentgroup = $DB->get_record('groups', ['id' => $groupid], 'id,name', MUST_EXIST);
@@ -850,6 +899,24 @@ function choicegroup_get_option_text($choicegroup, $id) {
 }
 
 /**
+ * Returns the ids of the groups offered by a choicegroup instance.
+ *
+ * Unlike choicegroup_get_groups(), the result is not statically cached and
+ * always matches the given instance, so it is safe for authorisation checks.
+ *
+ * @param int $choicegroupid
+ * @return int[]
+ * @throws dml_exception
+ */
+function choicegroup_get_option_groupids($choicegroupid) {
+    global $DB;
+
+    $groupids = $DB->get_fieldset_select('choicegroup_options', 'groupid', 'choicegroupid = ?', [$choicegroupid]);
+
+    return array_values(array_unique(array_map('intval', $groupids)));
+}
+
+/**
  * Returns DB records of groups used by the choicegroup activity
  *
  * @param object $choicegroup
@@ -859,16 +926,15 @@ function choicegroup_get_option_text($choicegroup, $id) {
 function choicegroup_get_groups($choicegroup) {
     global $DB;
 
-    static $groups = [];
-
-    if (count($groups)) {
-        return $groups;
-    }
-
     if (is_numeric($choicegroup)) {
         $choicegroupid = $choicegroup;
     } else {
         $choicegroupid = $choicegroup->id;
+    }
+
+    $cache = &choicegroup_request_cache();
+    if (!empty($cache['groups'][$choicegroupid])) {
+        return $cache['groups'][$choicegroupid];
     }
 
     $groups = [];
@@ -879,7 +945,32 @@ function choicegroup_get_groups($choicegroup) {
         }
     }
 
+    if (!empty($groups)) {
+        $cache['groups'][$choicegroupid] = $groups;
+    }
+
     return $groups;
+}
+
+/**
+ * Request-level cache storage of the plugin, keyed by choicegroup instance.
+ *
+ * - 'groups': choicegroup id => groups offered by the instance (see choicegroup_get_groups()).
+ * - 'answers': "choicegroupid:userid" => groups chosen by the user (see choicegroup_get_user_answer()).
+ *
+ * @return array Reference to the cache storage.
+ */
+function &choicegroup_request_cache(): array {
+    static $cache = ['groups' => [], 'answers' => []];
+    return $cache;
+}
+
+/**
+ * Empties the request-level cache (used by unit tests, or after changing options in the same request).
+ */
+function choicegroup_reset_request_cache(): void {
+    $cache = &choicegroup_request_cache();
+    $cache = ['groups' => [], 'answers' => []];
 }
 
 /**
