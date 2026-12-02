@@ -122,10 +122,10 @@ class mobile {
 
         // Format name and intro.
         $choicegroup->name = format_string($choicegroup->name);
-        [$choicegroup->intro, $choicegroup->introformat] = external_format_text(
+        [$choicegroup->intro, $choicegroup->introformat] = \core_external\util::format_text(
             $choicegroup->intro,
-            $choicegroup->introformat,
-            $context->id,
+            (int)$choicegroup->introformat,
+            $context,
             'mod_choicegroup',
             'intro'
         );

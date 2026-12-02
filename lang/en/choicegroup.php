@@ -199,6 +199,7 @@ $string['systemdefault_name'] = 'System Default (currently Name)';
 $string['taken'] = 'Taken';
 $string['the_value_you_entered_is_not_a_number'] = "The value you entered is not a number.";
 $string['timerestrict'] = 'Restrict answering to this time period';
+$string['updatenotallowed'] = 'You are not allowed to change your choice in this activity.';
 $string['viewallresponses'] = 'View {$a} responses';
 $string['withselected'] = 'With selected';
 $string['yourselection'] = 'Your selection';
