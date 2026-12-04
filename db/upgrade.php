@@ -126,5 +126,20 @@ function xmldb_choicegroup_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026060401, 'choicegroup');
     }
 
+    if ($oldversion < 2026120400) {
+        // Sites upgraded from 1.53 (2026062400) skipped the 2026060401 step above,
+        // so the minenrollments field may be missing. See issue #294.
+        $table = new xmldb_table('choicegroup');
+        $field = new xmldb_field('minenrollments', XMLDB_TYPE_INTEGER, '10', null, null, null, '0', 'maxenrollments');
+
+        // Conditionally launch add field minenrollments.
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        // Choicegroup savepoint reached.
+        upgrade_mod_savepoint(true, 2026120400, 'choicegroup');
+    }
+
     return true;
 }
