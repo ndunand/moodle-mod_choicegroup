@@ -107,6 +107,14 @@ if (!$download) {
 
 $users = choicegroup_get_response_data($choicegroup, $cm, $groupmode, $choicegroup->onlyactive);
 
+    // Gets the fields that have to be hidden.
+    $hiddenfields = [];
+    $hiddenfields = array_map('trim', explode(',', $CFG->hiddenuserfields));
+    // Check the capability to view hidden userfields
+    $coursecontext = \context_course::instance($course->id);
+    // Add add email to export if cap viewhiddenuserfields or email is NOT hidden userfield
+    $addemailtoexport = $has_capability('moodle/course:viewhiddenuserfields', $coursecontext) || !in_array("email", $hiddenfields);
+
 if ($download == "ods" && has_capability('mod/choicegroup:downloadresponses', $context)) {
     require_once("$CFG->libdir/odslib.class.php");
 
@@ -120,12 +128,15 @@ if ($download == "ods" && has_capability('mod/choicegroup:downloadresponses', $c
     $myxls = $workbook->add_worksheet($strresponses);
 
     // Print names of all the fields.
-    $myxls->write_string(0, 0, get_string("lastname"));
-    $myxls->write_string(0, 1, get_string("firstname"));
-    $myxls->write_string(0, 2, get_string("idnumber"));
-    $myxls->write_string(0, 3, get_string("email"));
-    $myxls->write_string(0, 4, get_string("group"));
-    $myxls->write_string(0, 5, get_string("choice", "choicegroup"));
+    $counter=0;
+    $myxls->write_string(0, $counter++, get_string("lastname"));
+    $myxls->write_string(0, $counter++, get_string("firstname"));
+    $myxls->write_string(0, $counter++, get_string("idnumber"));
+    if ($addemailtoexport) {
+        $myxls->write_string(0, $counter++, get_string("email"));
+    }
+    $myxls->write_string(0, $counter++, get_string("group"));
+    $myxls->write_string(0, $counter++, get_string("choice", "choicegroup"));
 
     // Generate the data for the body of the spreadsheet.
     $i = 0;
@@ -139,11 +150,16 @@ if ($download == "ods" && has_capability('mod/choicegroup:downloadresponses', $c
                 }
 
                 $displayed[] = $user->id;
-                $myxls->write_string($row, 0, $user->lastname);
-                $myxls->write_string($row, 1, $user->firstname);
+                $counter=0;
+                $myxls->write_string($row, $counter++, $user->lastname);
+                $myxls->write_string($row, $counter++, $user->firstname);
                 $studentid = (!empty($user->idnumber) ? $user->idnumber : " ");
-                $myxls->write_string($row, 2, $studentid);
-                $myxls->write_string($row, 3, $user->email);
+                $myxls->write_string($row, $counter++, $studentid);
+
+                if ($addemailtoexport) {
+                   $myxls->write_string($row, $counter++, $user->email);
+                }
+
                 $ug2 = [];
                 if ($usergrps = groups_get_all_groups($course->id, $user->id)) {
                     foreach ($groupsids as $gid) {
@@ -153,7 +169,7 @@ if ($download == "ods" && has_capability('mod/choicegroup:downloadresponses', $c
                     }
                 }
 
-                $myxls->write_string($row, 4, implode(', ', $ug2));
+                $myxls->write_string($row, $counter++, implode(', ', $ug2));
                 $row++;
                 $pos = 5;
             }
@@ -182,12 +198,17 @@ if ($download == "xls" && has_capability('mod/choicegroup:downloadresponses', $c
     // removed the ampersand.
     $myxls = $workbook->add_worksheet($strresponses);
     // Print names of all the fields.
-    $myxls->write_string(0, 0, get_string("lastname"));
-    $myxls->write_string(0, 1, get_string("firstname"));
-    $myxls->write_string(0, 2, get_string("idnumber"));
-    $myxls->write_string(0, 3, get_string("email"));
-    $myxls->write_string(0, 4, get_string("group"));
-    $myxls->write_string(0, 5, get_string("choice", "choicegroup"));
+    $counter=0;
+    $myxls->write_string(0, $counter++, get_string("lastname"));
+    $myxls->write_string(0, $counter++, get_string("firstname"));
+    $myxls->write_string(0, $counter++, get_string("idnumber"));
+
+    if ($addemailtoexport) {
+            $myxls->write_string(0, $counter++, get_string("email"));
+    }
+
+    $myxls->write_string(0, $counter++, get_string("group"));
+    $myxls->write_string(0, $counter++, get_string("choice", "choicegroup"));
 
 
     // Generate the data for the body of the spreadsheet.
@@ -201,12 +222,18 @@ if ($download == "xls" && has_capability('mod/choicegroup:downloadresponses', $c
                     continue;
                 }
 
+                $counter=0;
                 $displayed[] = $user->id;
-                $myxls->write_string($row, 0, $user->lastname);
-                $myxls->write_string($row, 1, $user->firstname);
+                $myxls->write_string($row, $counter++, $user->lastname);
+                $myxls->write_string($row, $counter++, $user->firstname);
                 $studentid = (!empty($user->idnumber) ? $user->idnumber : " ");
-                $myxls->write_string($row, 2, $studentid);
-                $myxls->write_string($row, 3, $user->email);
+                $myxls->write_string($row, $counter++, $studentid);
+               
+
+                if ($addemailtoexport) {
+                    $myxls->write_string($row, $counter++, $user->email);
+                }
+
                 $ug2 = [];
                 if ($usergrps = groups_get_all_groups($course->id, $user->id)) {
                     foreach ($groupsids as $gid) {
@@ -216,7 +243,7 @@ if ($download == "xls" && has_capability('mod/choicegroup:downloadresponses', $c
                     }
                 }
 
-                $myxls->write_string($row, 4, implode(', ', $ug2));
+                $myxls->write_string($row, $counter++, implode(', ', $ug2));
                 $row++;
             }
         }
@@ -242,7 +269,10 @@ if ($download == "txt" && has_capability('mod/choicegroup:downloadresponses', $c
     // Print names of all the fields.
 
     echo get_string("lastname") . "\t" . get_string("firstname") . "\t" . get_string("idnumber") . "\t";
-    echo get_string("email") . "\t";
+    if ($addemailtoexport) {
+        echo get_string("email") . "\t";
+    }
+
     echo get_string("group") . "\t";
     echo get_string("choice", "choicegroup") . "\n";
 
@@ -263,9 +293,12 @@ if ($download == "txt" && has_capability('mod/choicegroup:downloadresponses', $c
                 if (!empty($user->idnumber)) {
                     $studentid = $user->idnumber;
                 }
-
                 echo "\t" . $studentid . "\t";
-                echo $user->email . "\t";
+                
+                if ($addemailtoexport) {
+                    echo $user->email . "\t";
+                }
+
                 $ug2 = [];
                 if ($usergrps = groups_get_all_groups($course->id, $user->id)) {
                     foreach ($groupsids as $gid) {
